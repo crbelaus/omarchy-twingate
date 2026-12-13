@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Shapes
 import qs.Commons
+import qs.Commons as Commons
 
 // Vector redraw of the Twingate mark, shared by the bar button and the panel
 // hero so both stay in sync with a single definition.
@@ -8,7 +9,7 @@ Item {
   id: root
 
   property real iconSize: Style.font.icon
-  property color color: Color.foreground
+  property color color: Commons.Color.foreground
   // True when Twingate is installed but not connected — draws a diagonal bar
   // over the mark, matching the built-in Tailscale plugin's disconnected state.
   property bool crossed: false
