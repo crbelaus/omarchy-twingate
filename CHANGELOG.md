@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/crbelaus/omarchy-twingate/compare/v3.1.0...v3.1.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* Pass Omarchy's strict qmllint and declare the license in the manifest ([6680d24](https://github.com/crbelaus/omarchy-twingate/commit/6680d240a169a875eddf46db52ecb2567eadc5f7))
+
 ## [3.1.0](https://github.com/crbelaus/omarchy-twingate/compare/v3.0.0...v3.1.0) (2026-12-13)
 
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "crbelaus.twingate",
   "name": "Twingate",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "author": "crbelaus",
   "license": "MIT",
   "description": "Twingate VPN status, connection toggle, resources, and account login/logout",
