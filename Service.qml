@@ -10,6 +10,10 @@ Item {
   id: root
 
   property var settings: ({})
+  // Bound by the panel. While it is closed only the bar icon is visible, so
+  // the polls fetch just the status; the lists are fetched again on open.
+  property bool panelOpen: false
+  onPanelOpenChanged: if (panelOpen) refresh()
 
   property bool installed: false
   property bool running: false
@@ -157,7 +161,7 @@ Item {
 
   function refresh() {
     if (installed) {
-      refreshStatusAndAccounts()
+      poll()
       return
     }
     if (!whichProcess.running) {
@@ -168,13 +172,14 @@ Item {
 
   // A poll still running from the last tick is left alone. Its timeout
   // guarantees that it exits, so the next tick starts it again.
-  function refreshStatusAndAccounts() {
+  function poll() {
     if (!installed) return
     if (!statusProcess.running) {
       _statusOutput = ""
       statusProcess.command = boundedQuiet(["twingate", "status"], _pollTimeoutSec)
       statusProcess.running = true
     }
+    if (!panelOpen) return
     if (!resourcesProcess.running) {
       _resourcesOutput = ""
       resourcesProcess.command = boundedQuiet(["twingate", "resources"], _pollTimeoutSec)
@@ -343,7 +348,7 @@ Item {
     command: []
     onExited: function(exitCode) {
       root.installed = exitCode === 0
-      if (root.installed) root.refreshStatusAndAccounts()
+      if (root.installed) root.poll()
       else {
         root.running = false
         root.statusText = "Not installed"

@@ -46,7 +46,7 @@ Inside the panel:
 
 | Key                  | Description               | Default |
 | --------------------- | -------------------------- | ------- |
-| `refreshIntervalSec`  | How often to poll `twingate status`, resources, and account info, in seconds | `15` |
+| `refreshIntervalSec`  | How often to poll, in seconds. While the panel is closed only `twingate status` is polled; resources and accounts are fetched when it opens and on each poll while it stays open | `15` |
 
 ## Troubleshooting
 

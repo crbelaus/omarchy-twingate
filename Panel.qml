@@ -171,7 +171,6 @@ Panel {
     cursorActive = false
     loginPromptOpen = false
     if (panelFlick) panelFlick.contentY = 0
-    twingate.refresh()
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
   onAccountIndexChanged: scrollCursorIntoView()
@@ -180,6 +179,7 @@ Panel {
   Service {
     id: twingate
     settings: root.settings
+    panelOpen: root.opened
   }
 
   Connections {
