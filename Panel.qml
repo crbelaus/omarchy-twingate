@@ -319,8 +319,8 @@ Panel {
           Text {
             visible: twingate.actionStatus !== "" || twingate.lastError !== ""
             width: parent.width
-            text: twingate.actionStatus !== "" ? twingate.actionStatus : twingate.lastError
-            color: twingate.lastError !== "" && twingate.actionStatus === "" ? root.urgent : root.dim
+            text: twingate.lastError !== "" ? twingate.lastError : twingate.actionStatus
+            color: twingate.lastError !== "" ? root.urgent : root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap

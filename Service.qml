@@ -46,6 +46,9 @@ Item {
   property var resources: []
   property int hiddenResourceCount: 0
   property var accounts: []
+  // actionStatus is progress ("Connecting…") or a short note that clears
+  // itself. lastError stays until the next action starts, so a failure is
+  // still there when the panel is opened after a right-click toggle.
   property string actionStatus: ""
   property string lastError: ""
   property string loggingOutEmail: ""
@@ -148,6 +151,17 @@ Item {
     return n
   }
 
+  function showError(message) {
+    lastError = message
+    actionStatus = ""
+    actionStatusTimer.stop()
+  }
+
+  function showNote(message) {
+    actionStatus = message
+    actionStatusTimer.restart()
+  }
+
   function elideStatus(text) {
     var value = String(text || "").replace(/\s+/g, " ").trim()
     return value.length > 140 ? value.substring(0, 137) + "…" : value
@@ -239,6 +253,7 @@ Item {
     desiredTimeout.stop()
     lastError = ""
     actionStatus = label || ""
+    actionStatusTimer.stop()
     _actionOutput = ""
     actionProcess.command = boundedMerged(command)
     actionProcess.running = true
@@ -252,6 +267,7 @@ Item {
     _loginCancelled = false
     lastError = ""
     actionStatus = "Starting Twingate login…"
+    actionStatusTimer.stop()
     loginProcess.networkName = name
     loginProcess.command = boundedMerged(["twingate", "account", "add"], _loginTimeoutSec)
     loginProcess.running = true
@@ -289,8 +305,7 @@ Item {
     if (match && match[0]) {
       _loginUrlOpened = true
       Qt.openUrlExternally(match[0])
-      actionStatus = "Opened Twingate login"
-      actionStatusTimer.restart()
+      showNote("Opened Twingate login")
       return true
     }
     return false
@@ -326,10 +341,8 @@ Item {
       var wanted = root._desired === 1
       root._desired = -1
       if (root.running !== wanted) {
-        root.lastError = (wanted ? "Twingate did not connect" : "Twingate did not disconnect")
-          + " (status: " + root.statusText + ")"
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
+        root.showError((wanted ? "Twingate did not connect" : "Twingate did not disconnect")
+          + " (status: " + root.statusText + ")")
       }
       root.refresh()
     }
@@ -418,9 +431,7 @@ Item {
     onExited: function(exitCode) {
       if (exitCode !== 0) {
         root._desired = -1
-        root.lastError = root.elideStatus(root._actionOutput || "Twingate command failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
+        root.showError(root.elideStatus(root._actionOutput || "Twingate command failed"))
       } else {
         root.lastError = ""
         root.actionStatus = ""
@@ -452,21 +463,15 @@ Item {
     }
     onExited: function(exitCode) {
       if (root._loginCancelled) {
-        root.lastError = ""
-        root.actionStatus = "Login cancelled"
-        actionStatusTimer.restart()
+        root.showNote("Login cancelled")
       } else if (root.timedOut(exitCode)) {
-        root.lastError = "Twingate login timed out"
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
+        root.showError("Twingate login timed out")
       } else {
         // Catches a URL on a last line that had no newline.
         var opened = root.openAuthUrlFrom(root._loginOutput)
         if (exitCode !== 0) {
           // The output starts with the sign-in URL; the reason is at the end.
-          root.lastError = root.elideStatus(root.lastLine(root._loginOutput) || "Twingate login failed")
-          root.actionStatus = root.lastError
-          actionStatusTimer.restart()
+          root.showError(root.elideStatus(root.lastLine(root._loginOutput) || "Twingate login failed"))
         } else {
           root.lastError = ""
           if (!opened) root.actionStatus = ""
@@ -493,10 +498,8 @@ Item {
     onStarted: write("y\n")
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        root.lastError = root.timedOut(exitCode) ? "Twingate logout timed out"
-          : root.elideStatus(root._logoutOutput || "Twingate logout failed")
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
+        root.showError(root.timedOut(exitCode) ? "Twingate logout timed out"
+          : root.elideStatus(root._logoutOutput || "Twingate logout failed"))
       } else {
         root.lastError = ""
         root.actionStatus = ""
