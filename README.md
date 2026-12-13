@@ -5,7 +5,7 @@ the Omarchy bar. Click the icon to open a panel with connection status,
 authorized resources, and account login/logout — similar to the built-in
 Tailscale widget.
 
-![Omarchy's Twingate pangel](/preview.png)
+![Omarchy's Twingate panel](/preview.png)
 
 ## Install
 
@@ -19,24 +19,32 @@ AUR package.
 
 ## Use
 
-- The lock icon fills in when Twingate is connected.
+- The bar icon shows the Twingate mark. When Twingate is disconnected it is
+  dimmed and crossed by a diagonal bar.
 - Click the icon to open the panel.
-- The switch in the panel header connects or disconnects Twingate.
-- Right-click the bar icon to toggle without opening the panel.
+- The switch in the panel header connects or disconnects Twingate. While the
+  client is still on its way, the header shows what it reports (for example
+  "Authenticating…").
+- Right-click the bar icon to toggle without opening the panel, and
+  middle-click it to refresh the status.
 - The **ACCOUNT** section shows your logged-in account (email and network)
   with a log-out button, and an **Add account** row to log in — it opens your
   browser to finish authentication after you type your network name. While
   the browser sign-in is pending, the row turns into a cancel button; an
   unfinished sign-in is abandoned after 5 minutes.
 - The **RESOURCES** section lists your authorized resources while connected,
-  with a button to copy each address to the clipboard.
+  with when each one's authentication expires, and a button to copy each
+  address to the clipboard. A resource that needs you to sign in again is
+  marked with a red lock.
+- Errors are shown in red under the header until you start the next action.
 
 ### Keyboard shortcuts
 
 Inside the panel:
 
 - `j` / `k` or arrows: move cursor
-- `enter` / `space`: activate current row (toggle, log out, copy address)
+- `enter` / `space`: activate current row (toggle, log out, copy address,
+  add an account or cancel a pending sign-in)
 - `t`: toggle Twingate
 - `r`: refresh status
 - `l`: open the login prompt
@@ -50,18 +58,24 @@ Inside the panel:
 
 ## Troubleshooting
 
-- **Icon shows "Not installed"** — the `twingate` binary isn't on `PATH` for
-  the shell the bar runs in. Confirm `command -v twingate` prints a path.
-- **Connect/disconnect fails** — confirm `twingate connect` / `twingate
-  disconnect` work from a terminal. The widget just runs those commands
-  directly and surfaces whatever error they return.
+- **Panel says "Twingate CLI is not installed or not on PATH."** — the
+  `twingate` binary isn't on `PATH` for the shell the bar runs in. Confirm
+  `command -v twingate` prints a path.
+- **Connect/disconnect fails** — try `pkexec twingate connect` / `pkexec
+  twingate disconnect` from a terminal; those are the exact commands the
+  widget runs, and it shows whatever error they return.
+- **"Twingate did not connect (status: …)"** — the connect command succeeded,
+  but the client had not come online 20s later. The status in brackets is
+  what the client last reported; check `twingate status` and the daemon with
+  `systemctl status twingate`.
 - **Status shows "Not responding"** — `twingate status` can hang while the
   daemon socket is flapping. Each status, resources, and account check is
   killed after 10s and tried again on the next poll. Check that the daemon is
   running with `systemctl status twingate`.
-- **Resources list is empty** — resources only load while connected, and the
-  panel only requests the default (non-hidden) list; a hint in the section
-  header shows how many background resources are hidden.
+- **Resources list is empty** — resources only load while connected and while
+  the panel is open, and the panel only requests the default (non-hidden)
+  list; a hint in the section header shows how many background resources are
+  hidden.
 
 ## Security
 
@@ -81,10 +95,15 @@ see the data, so a malfunctioning or compromised `twingate` binary cannot
 grow the shell's memory by streaming output at it. Command arguments are
 passed as bash positional parameters (`"$@"`) rather than interpolated into
 a shell string, so values that came out of the CLI — account emails, network
-names — are never re-parsed as shell syntax.
+names — are never re-parsed as shell syntax. Copying an address runs
+`wl-copy` with the address as an argument, also without a shell.
+
+Logging in opens only an `https` link on `twingate.com` or one of its
+subdomains from the `twingate account add` output; any other link it might
+print is ignored.
 
 The status, resources, and account checks run under `timeout` with a 10s
 limit, logging out has a 30s limit, and logging in has a 5-minute limit for
 the browser sign-in, so a hung `twingate` process is killed instead of left
-running. Connecting and disconnecting have no limit,
-because `pkexec` waits for as long as the password prompt is open.
+running. Connecting and disconnecting have no limit, because `pkexec` waits
+for as long as the password prompt is open.
