@@ -47,8 +47,10 @@ Item {
   property string loggingOutEmail: ""
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 15, 5, 300)
-  readonly property bool busy: whichProcess.running || statusProcess.running || resourcesProcess.running
-    || accountsProcess.running || actionProcess.running || logoutProcess.running
+  // True while a command the user started is running. Background polls are
+  // left out: they run every few seconds, and counting them made the switch
+  // spinner flicker and dropped clicks on the other controls.
+  readonly property bool busy: actionProcess.running || logoutProcess.running
   // Kept out of busy: a login waits on the browser for minutes, and the other
   // controls stay usable meanwhile. The panel offers to cancel it instead.
   readonly property bool loggingIn: loginProcess.running
