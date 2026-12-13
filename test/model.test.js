@@ -35,11 +35,36 @@ test("parseResources: connected, with background resources hidden", () => {
   }
 })
 
-test("parseResources: an authenticated resource is not locked",
-  { todo: "plan step 2: 'Auth expires in …' is treated as locked" }, () => {
-    const parsed = Model.parseResources(fixture("resources.txt"))
-    for (const r of parsed.resources) assert.equal(r.locked, false, r.name)
-  })
+test("parseResources: an authenticated resource is not locked", () => {
+  const parsed = Model.parseResources(fixture("resources.txt"))
+  for (const r of parsed.resources) {
+    assert.equal(r.locked, false, r.name)
+    assert.equal(r.authLabel, "expires in 2 days", r.name)
+  }
+})
+
+test("parseResources: only 'Not authenticated' locks a resource", () => {
+  // The CLI's auth states are not captured output. The strings come from the
+  // twingate binary; the layout matches the real table.
+  const parsed = Model.parseResources(fixture("resources-auth-states.txt"))
+  assert.deepEqual(parsed.resources.map(r => [r.name, r.locked, r.authLabel]), [
+    ["expired.example.com", true, "not authenticated"],
+    ["soon.example.com", false, "expires in under 1 minute"],
+    ["minutes.example.com", false, "expires in 45 minutes"],
+    ["hour.example.com", false, "expires in 1 hour"],
+    ["days.example.com", false, "expires in 2 days"],
+    ["week.example.com", false, "expires in over a week"],
+    ["no-policy.example.com", false, ""]
+  ])
+})
+
+test("isAuthRequired / authLabel: empty and placeholder values", () => {
+  for (const v of ["", "-", " - ", null, undefined]) {
+    assert.equal(Model.isAuthRequired(v), false)
+    assert.equal(Model.authLabel(v), "")
+  }
+  assert.equal(Model.isAuthRequired("  Not authenticated "), true)
+})
 
 test("parseResources: --all lists main and background sections",
   { todo: "the BACKGROUND RESOURCES header row is parsed as a resource (the widget does not pass --all today)" }, () => {

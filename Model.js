@@ -1,3 +1,21 @@
+// AUTH STATUS values the CLI prints: "Not authenticated" when the resource
+// needs a fresh login, otherwise "Auth expires in <N minute(s)/hour(s)/day(s)>",
+// "Auth expires in under 1 minute" or "Auth expires in over a week". "-" or an
+// empty cell means there is nothing to authenticate.
+function isAuthRequired(authStatus) {
+  return /^not authenticated$/i.test(String(authStatus || "").trim())
+}
+
+// Short caption for the panel: "expires in 2 days", "not authenticated", or ""
+// when the CLI has nothing to say.
+function authLabel(authStatus) {
+  var text = String(authStatus || "").trim()
+  if (text === "" || text === "-") return ""
+  var expires = text.match(/^auth\s+(expires\s+in\s+.+)$/i)
+  if (expires) return expires[1].charAt(0).toLowerCase() + expires[1].slice(1)
+  return text.charAt(0).toLowerCase() + text.slice(1)
+}
+
 function splitTabLine(line) {
   var parts = String(line || "").split("\t")
   for (var i = 0; i < parts.length; i++) parts[i] = parts[i].trim()
@@ -42,7 +60,8 @@ function parseResources(raw) {
       address: cols[1] || "",
       alias: cols[2] || "",
       authStatus: cols[3] || "",
-      locked: cols[3] !== "" && cols[3] !== "-"
+      authLabel: authLabel(cols[3]),
+      locked: isAuthRequired(cols[3])
     })
   }
 
@@ -78,6 +97,8 @@ function parseAccounts(raw) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    isAuthRequired: isAuthRequired,
+    authLabel: authLabel,
     splitTabLine: splitTabLine,
     parseResources: parseResources,
     parseAccounts: parseAccounts

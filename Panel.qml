@@ -609,6 +609,8 @@ Panel {
     readonly property string resourceName: resource ? String(resource.name || "Unknown") : "Unknown"
     readonly property string resourceAddress: resource ? String(resource.address || "") : ""
     readonly property bool locked: resource && resource.locked === true
+    readonly property string authLabel: resource ? String(resource.authLabel || "") : ""
+    readonly property string caption: [resourceAddress, authLabel].filter(function(part) { return part !== "" }).join("  ·  ")
 
     hasCursor: root.cursorActive && root.focusSection === "resources" && root.resourceIndex === rowIndex
     foreground: root.foreground
@@ -656,8 +658,8 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: resourceRow.resourceAddress
-          color: root.dim
+          text: resourceRow.caption
+          color: resourceRow.locked ? root.urgent : root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight

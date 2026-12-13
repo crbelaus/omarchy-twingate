@@ -1,0 +1,8 @@
+RESOURCE NAME        	ADDRESS              	ALIAS	AUTH STATUS
+expired.example.com  	expired.example.com  	-    	Not authenticated
+soon.example.com     	soon.example.com     	-    	Auth expires in under 1 minute
+minutes.example.com  	minutes.example.com  	-    	Auth expires in 45 minutes
+hour.example.com     	hour.example.com     	-    	Auth expires in 1 hour
+days.example.com     	days.example.com     	-    	Auth expires in 2 days
+week.example.com     	week.example.com     	-    	Auth expires in over a week
+no-policy.example.com	no-policy.example.com	-    	-
