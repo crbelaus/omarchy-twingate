@@ -1,0 +1,79 @@
+const { test } = require("node:test")
+const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const path = require("node:path")
+const Model = require("../Model.js")
+
+// Fixtures are real CLI output with names, addresses and accounts anonymized.
+// Column padding, blank lines and trailing lines match what the CLI prints.
+function fixture(name) {
+  return fs.readFileSync(path.join(__dirname, "fixtures", name), "utf8")
+}
+
+const MAIN_RESOURCES = [
+  { name: "*.example.com", address: "*.example.com" },
+  { name: "api.example.org", address: "api.example.org" },
+  { name: "metrics-db", address: "192.0.2.10" },
+  { name: "production-network", address: "10.1.0.0/19" },
+  { name: "staging-cluster-master", address: "172.16.4.16/28" }
+]
+
+test("splitTabLine trims the padding the CLI adds to each column", () => {
+  assert.deepEqual(Model.splitTabLine("metrics-db   \t192.0.2.10 \t-    \tAuth expires in 2 days"),
+    ["metrics-db", "192.0.2.10", "-", "Auth expires in 2 days"])
+  assert.deepEqual(Model.splitTabLine(undefined), [""])
+})
+
+test("parseResources: connected, with background resources hidden", () => {
+  const parsed = Model.parseResources(fixture("resources.txt"))
+  assert.equal(parsed.connected, true)
+  assert.equal(parsed.hiddenCount, 1)
+  assert.deepEqual(parsed.resources.map(r => ({ name: r.name, address: r.address })), MAIN_RESOURCES)
+  for (const r of parsed.resources) {
+    assert.equal(r.alias, "-")
+    assert.equal(r.authStatus, "Auth expires in 2 days")
+  }
+})
+
+test("parseResources: an authenticated resource is not locked",
+  { todo: "plan step 2: 'Auth expires in …' is treated as locked" }, () => {
+    const parsed = Model.parseResources(fixture("resources.txt"))
+    for (const r of parsed.resources) assert.equal(r.locked, false, r.name)
+  })
+
+test("parseResources: --all lists main and background sections",
+  { todo: "the BACKGROUND RESOURCES header row is parsed as a resource (the widget does not pass --all today)" }, () => {
+    const parsed = Model.parseResources(fixture("resources-all.txt"))
+    assert.equal(parsed.connected, true)
+    assert.equal(parsed.hiddenCount, 0)
+    assert.deepEqual(parsed.resources.map(r => r.name),
+      [...MAIN_RESOURCES.map(r => r.name), "*.mail.example.net"])
+  })
+
+test("parseResources: disconnected", () => {
+  assert.deepEqual(Model.parseResources(fixture("resources-disconnected.txt")),
+    { connected: false, resources: [], hiddenCount: 0 })
+})
+
+test("parseResources: empty or missing output", () => {
+  for (const raw of ["", "\n", null, undefined]) {
+    assert.deepEqual(Model.parseResources(raw), { connected: false, resources: [], hiddenCount: 0 })
+  }
+})
+
+test("parseResources: plural hidden-resources line", () => {
+  const raw = fixture("resources.txt").replace(
+    "1 background resource has been hidden",
+    "3 background resources have been hidden")
+  assert.equal(Model.parseResources(raw).hiddenCount, 3)
+})
+
+test("parseAccounts: one account", () => {
+  assert.deepEqual(Model.parseAccounts(fixture("accounts.txt")),
+    [{ email: "jane@example.com", network: "Acme", networkUrl: "acme.twingate.com" }])
+})
+
+test("parseAccounts: no accounts (empty output)", () => {
+  assert.deepEqual(Model.parseAccounts(fixture("accounts-empty.txt")), [])
+  assert.deepEqual(Model.parseAccounts(null), [])
+})

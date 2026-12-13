@@ -1,0 +1,12 @@
+MAIN RESOURCES
+RESOURCE NAME         	ADDRESS        	ALIAS	AUTH STATUS
+*.example.com         	*.example.com  	-    	Auth expires in 2 days
+api.example.org       	api.example.org	-    	Auth expires in 2 days
+metrics-db            	192.0.2.10     	-    	Auth expires in 2 days
+production-network    	10.1.0.0/19    	-    	Auth expires in 2 days
+staging-cluster-master	172.16.4.16/28 	-    	Auth expires in 2 days
+
+BACKGROUND RESOURCES
+RESOURCE NAME     	ADDRESS           	ALIAS	AUTH STATUS
+*.mail.example.net	*.mail.example.net	-    	Auth expires in 2 days
+

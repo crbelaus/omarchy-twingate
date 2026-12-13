@@ -1,0 +1,1 @@
+Twingate must be connected to display available resources.
