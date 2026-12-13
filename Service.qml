@@ -123,6 +123,14 @@ Item {
     return next.length > root._maxOutputBytes ? next.substring(0, root._maxOutputBytes) : next
   }
 
+  // The Repeaters rebuild every row whenever their model is assigned, even
+  // with equal contents, which resets hover and tooltips on each poll. Only
+  // assign when something really changed. The lists are small plain objects,
+  // so comparing their JSON is cheap and exact.
+  function assignIfChanged(name, value) {
+    if (JSON.stringify(root[name]) !== JSON.stringify(value)) root[name] = value
+  }
+
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
     return value === undefined || value === null ? fallback : value
@@ -190,7 +198,7 @@ Item {
     // A status that worked and says we are not online means any listed
     // resources are stale. (A failed status check above leaves them alone.)
     if (!running) {
-      resources = []
+      assignIfChanged("resources", [])
       hiddenResourceCount = 0
     }
     // Reality caught up to the pending toggle — stop overriding.
@@ -371,7 +379,7 @@ Item {
     onExited: function(exitCode) {
       var parsed = Model.resourcesAfterRun(root._resourcesOutput, exitCode)
       if (parsed === null) return
-      root.resources = parsed.resources
+      root.assignIfChanged("resources", parsed.resources)
       root.hiddenResourceCount = parsed.hiddenCount
     }
   }
@@ -388,7 +396,7 @@ Item {
     }
     onExited: function(exitCode) {
       var parsed = Model.accountsAfterRun(root._accountsOutput, exitCode)
-      if (parsed !== null) root.accounts = parsed
+      if (parsed !== null) root.assignIfChanged("accounts", parsed)
     }
   }
 
@@ -489,7 +497,7 @@ Item {
         root.actionStatus = ""
         // Drop the account now: a failed `account list` poll would keep it.
         var email = root.loggingOutEmail
-        root.accounts = root.accounts.filter(function(a) { return a.email !== email })
+        root.assignIfChanged("accounts", root.accounts.filter(function(a) { return a.email !== email }))
       }
       root.loggingOutEmail = ""
       delayedRefresh.restart()
