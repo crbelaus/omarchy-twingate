@@ -130,3 +130,24 @@ test("accountsAfterRun: keeps the previous list on failure, parses on success", 
   assert.deepEqual(Model.accountsAfterRun(fixture("accounts-empty.txt"), 0), [])
   assert.equal(Model.accountsAfterRun(fixture("accounts.txt"), 0).length, 1)
 })
+
+test("findAuthUrl: takes the twingate.com sign-in link from account add output", () => {
+  const out = "Visit the following URL to authenticate to your Twingate network:\nhttps://acme.twingate.com/auth/cli?token=abc123\n"
+  assert.equal(Model.findAuthUrl(out), "https://acme.twingate.com/auth/cli?token=abc123")
+  assert.equal(Model.findAuthUrl("(https://acme.us.twingate.com/x)."), "https://acme.us.twingate.com/x")
+  assert.equal(Model.findAuthUrl("https://twingate.com/login"), "https://twingate.com/login")
+})
+
+test("findAuthUrl: skips links that are not on twingate.com", () => {
+  assert.equal(Model.findAuthUrl("see https://docs.example.com/help then https://acme.twingate.com/auth"),
+    "https://acme.twingate.com/auth")
+  for (const bad of [
+    "http://acme.twingate.com/auth",
+    "https://twingate.com.evil.example/auth",
+    "https://eviltwingate.com/auth",
+    "https://acme.twingate.com@evil.example/auth",
+    "https://evil.example/?next=https:acme.twingate.com",
+    "no link here",
+    ""
+  ]) assert.equal(Model.findAuthUrl(bad), "", bad)
+})

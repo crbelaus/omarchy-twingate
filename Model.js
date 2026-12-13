@@ -95,6 +95,23 @@ function parseAccounts(raw) {
   return accounts
 }
 
+// The sign-in link from `twingate account add` output. Only an https link to
+// twingate.com or one of its subdomains (every network lives at
+// <name>.twingate.com) is accepted, so other links in the output never reach
+// the browser. A link with user info ("a@b") is rejected outright, since the
+// host is easy to disguise that way.
+function findAuthUrl(text) {
+  var candidates = String(text || "").match(/https:\/\/[^\s"'<>]+/g) || []
+  for (var i = 0; i < candidates.length; i++) {
+    var url = candidates[i].replace(/[).,;:]+$/, "")
+    var authority = url.slice("https://".length).split(/[\/?#]/)[0]
+    if (authority.indexOf("@") !== -1) continue
+    var host = authority.split(":")[0].toLowerCase()
+    if (host === "twingate.com" || /^[a-z0-9.-]+\.twingate\.com$/.test(host)) return url
+  }
+  return ""
+}
+
 // What a finished `twingate resources` run means for the panel: the parsed
 // result, or null to keep showing the previous one. A run that failed, was
 // killed or timed out says nothing about the resources, except when the CLI
@@ -118,6 +135,7 @@ if (typeof module !== "undefined") {
     splitTabLine: splitTabLine,
     parseResources: parseResources,
     parseAccounts: parseAccounts,
+    findAuthUrl: findAuthUrl,
     resourcesAfterRun: resourcesAfterRun,
     accountsAfterRun: accountsAfterRun
   }

@@ -170,7 +170,8 @@ Item {
   function copyToClipboard(value) {
     var text = String(value || "")
     if (text === "") return
-    Util.execDetached("printf %s " + Util.shellQuote(text) + " | wl-copy")
+    // argv, not a shell string: the address is never parsed by a shell.
+    Util.execArgv(["wl-copy", "--", text])
   }
 
   function refresh() {
@@ -179,7 +180,9 @@ Item {
       return
     }
     if (!whichProcess.running) {
-      whichProcess.command = boundedQuiet(["which", "twingate"], _pollTimeoutSec)
+      // `command` is a bash builtin (`which` is a separate package on Arch), so
+      // it runs with no timeout in front: timeout can only start programs.
+      whichProcess.command = boundedQuiet(["command", "-v", "twingate"])
       whichProcess.running = true
     }
   }
@@ -301,10 +304,10 @@ Item {
   function openAuthUrlFrom(text) {
     if (_loginUrlOpened) return true
     if (_loginCancelled) return false
-    var match = String(text || "").match(/https?:\/\/\S+/)
-    if (match && match[0]) {
+    var url = Model.findAuthUrl(text)
+    if (url !== "") {
       _loginUrlOpened = true
-      Qt.openUrlExternally(match[0])
+      Qt.openUrlExternally(url)
       showNote("Opened Twingate login")
       return true
     }

@@ -51,7 +51,7 @@ Inside the panel:
 ## Troubleshooting
 
 - **Icon shows "Not installed"** — the `twingate` binary isn't on `PATH` for
-  the shell the bar runs in. Confirm `which twingate` works.
+  the shell the bar runs in. Confirm `command -v twingate` prints a path.
 - **Connect/disconnect fails** — confirm `twingate connect` / `twingate
   disconnect` work from a terminal. The widget just runs those commands
   directly and surfaces whatever error they return.
