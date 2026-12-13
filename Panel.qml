@@ -271,7 +271,9 @@ Panel {
               id: hero
               width: parent.width
               title: "Twingate"
-              meta: !twingate.installed ? twingate.statusText : (twingate.active ? root.heroPhraseText : "Disconnected")
+              meta: !twingate.installed ? twingate.statusText
+                : twingate.pending ? twingate.pendingText
+                : (twingate.active ? root.heroPhraseText : "Disconnected")
               foreground: root.foreground
               fontFamily: root.fontFamily
               iconOpacity: twingate.active ? 1.0 : 0.5
@@ -431,7 +433,7 @@ Panel {
   Timer {
     id: phraseTimer
     interval: 2800
-    running: root.opened && twingate.active
+    running: root.opened && twingate.active && !twingate.pending
     repeat: true
     onTriggered: phraseSwap.restart()
   }

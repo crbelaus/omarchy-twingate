@@ -16,9 +16,27 @@ Item {
 
   // Optimistic state so the icon reacts the instant you click, rather than
   // waiting for the next poll. _desired is -1 while we just follow the real
-  // state, or 0/1 while a toggle is still catching up.
+  // state, or 0/1 while a toggle is still catching up. It is cleared when the
+  // status catches up, when the action fails, or by desiredTimeout.
   property int _desired: -1
   readonly property bool active: _desired === -1 ? running : (_desired === 1)
+  readonly property bool pending: _desired !== -1
+
+  // Hero text while a toggle is pending: the client's own in-between state
+  // ("Authenticating…", "Connecting…") when it reports one.
+  readonly property string pendingText: {
+    if (!pending) return ""
+    if (_desired === 1) {
+      var state = statusText.toLowerCase()
+      if (state === "authenticating" || state === "connecting") return statusText + "…"
+      return "Connecting…"
+    }
+    return "Disconnecting…"
+  }
+
+  // How long the client gets to reach the requested state after the action
+  // command has exited.
+  readonly property int _desiredTimeoutSec: 20
 
   property string statusText: "Checking…"
   property var resources: []
@@ -158,7 +176,10 @@ Item {
     }
     running = text.toLowerCase().indexOf("online") === 0
     // Reality caught up to the pending toggle — stop overriding.
-    if (_desired !== -1 && running === (_desired === 1)) _desired = -1
+    if (_desired !== -1 && running === (_desired === 1)) {
+      _desired = -1
+      desiredTimeout.stop()
+    }
     statusText = running ? "Connected" : (text.charAt(0).toUpperCase() + text.slice(1))
   }
 
@@ -184,6 +205,7 @@ Item {
   // as it is open. Once authorized, pkexec becomes the root `twingate`
   // process, and a timeout running as the user could not signal it anyway.
   function runAction(command, label) {
+    desiredTimeout.stop()
     lastError = ""
     actionStatus = label || ""
     _actionOutput = ""
@@ -240,6 +262,29 @@ Item {
     interval: 600
     repeat: false
     onTriggered: root.refresh()
+  }
+
+  // Started once the connect/disconnect command exits 0, not when it starts:
+  // until then pkexec may still be showing its password prompt. If the
+  // client has not reached the requested state by then (it got stuck, or it
+  // was changed from a terminal meanwhile), stop overriding and show the
+  // real state.
+  Timer {
+    id: desiredTimeout
+    interval: root._desiredTimeoutSec * 1000
+    repeat: false
+    onTriggered: {
+      if (root._desired === -1) return
+      var wanted = root._desired === 1
+      root._desired = -1
+      if (root.running !== wanted) {
+        root.lastError = (wanted ? "Twingate did not connect" : "Twingate did not disconnect")
+          + " (status: " + root.statusText + ")"
+        root.actionStatus = root.lastError
+        actionStatusTimer.restart()
+      }
+      root.refresh()
+    }
   }
 
   Timer {
@@ -329,6 +374,7 @@ Item {
       } else {
         root.lastError = ""
         root.actionStatus = ""
+        if (root._desired !== -1) desiredTimeout.restart()
       }
       root._actionOutput = ""
       delayedRefresh.restart()
