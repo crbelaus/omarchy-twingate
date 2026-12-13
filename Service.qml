@@ -185,6 +185,12 @@ Item {
       return
     }
     running = text.toLowerCase().indexOf("online") === 0
+    // A status that worked and says we are not online means any listed
+    // resources are stale. (A failed status check above leaves them alone.)
+    if (!running) {
+      resources = []
+      hiddenResourceCount = 0
+    }
     // Reality caught up to the pending toggle — stop overriding.
     if (_desired !== -1 && running === (_desired === 1)) {
       _desired = -1
@@ -361,7 +367,8 @@ Item {
       }
     }
     onExited: function(exitCode) {
-      var parsed = Model.parseResources(root._resourcesOutput)
+      var parsed = Model.resourcesAfterRun(root._resourcesOutput, exitCode)
+      if (parsed === null) return
       root.resources = parsed.resources
       root.hiddenResourceCount = parsed.hiddenCount
     }
@@ -378,7 +385,8 @@ Item {
       }
     }
     onExited: function(exitCode) {
-      root.accounts = Model.parseAccounts(root._accountsOutput)
+      var parsed = Model.accountsAfterRun(root._accountsOutput, exitCode)
+      if (parsed !== null) root.accounts = parsed
     }
   }
 
@@ -477,6 +485,9 @@ Item {
       } else {
         root.lastError = ""
         root.actionStatus = ""
+        // Drop the account now: a failed `account list` poll would keep it.
+        var email = root.loggingOutEmail
+        root.accounts = root.accounts.filter(function(a) { return a.email !== email })
       }
       root.loggingOutEmail = ""
       delayedRefresh.restart()

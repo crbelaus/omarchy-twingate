@@ -102,3 +102,31 @@ test("parseAccounts: no accounts (empty output)", () => {
   assert.deepEqual(Model.parseAccounts(fixture("accounts-empty.txt")), [])
   assert.deepEqual(Model.parseAccounts(null), [])
 })
+
+test("resourcesAfterRun: a failed or timed-out run keeps the previous list", () => {
+  for (const code of [1, 124, 137, 143]) {
+    assert.equal(Model.resourcesAfterRun("", code), null, `exit ${code}`)
+    // A partial table from a run that was cut off is not trusted either.
+    assert.equal(Model.resourcesAfterRun(fixture("resources.txt"), code), null, `exit ${code}`)
+  }
+})
+
+test("resourcesAfterRun: the disconnected message clears the list, whatever the exit code", () => {
+  for (const code of [0, 1]) {
+    assert.deepEqual(Model.resourcesAfterRun(fixture("resources-disconnected.txt"), code),
+      { connected: false, resources: [], hiddenCount: 0 })
+  }
+})
+
+test("resourcesAfterRun: a successful run is parsed", () => {
+  const parsed = Model.resourcesAfterRun(fixture("resources.txt"), 0)
+  assert.equal(parsed.resources.length, MAIN_RESOURCES.length)
+  assert.equal(parsed.hiddenCount, 1)
+})
+
+test("accountsAfterRun: keeps the previous list on failure, parses on success", () => {
+  assert.equal(Model.accountsAfterRun("", 124), null)
+  assert.equal(Model.accountsAfterRun(fixture("accounts.txt"), 1), null)
+  assert.deepEqual(Model.accountsAfterRun(fixture("accounts-empty.txt"), 0), [])
+  assert.equal(Model.accountsAfterRun(fixture("accounts.txt"), 0).length, 1)
+})

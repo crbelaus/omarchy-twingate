@@ -95,12 +95,30 @@ function parseAccounts(raw) {
   return accounts
 }
 
+// What a finished `twingate resources` run means for the panel: the parsed
+// result, or null to keep showing the previous one. A run that failed, was
+// killed or timed out says nothing about the resources, except when the CLI
+// explained that Twingate is disconnected.
+function resourcesAfterRun(raw, exitCode) {
+  if (/must be connected/i.test(String(raw || ""))) {
+    return { connected: false, resources: [], hiddenCount: 0 }
+  }
+  return exitCode === 0 ? parseResources(raw) : null
+}
+
+// Same for `twingate account list`: null keeps the previous accounts.
+function accountsAfterRun(raw, exitCode) {
+  return exitCode === 0 ? parseAccounts(raw) : null
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isAuthRequired: isAuthRequired,
     authLabel: authLabel,
     splitTabLine: splitTabLine,
     parseResources: parseResources,
-    parseAccounts: parseAccounts
+    parseAccounts: parseAccounts,
+    resourcesAfterRun: resourcesAfterRun,
+    accountsAfterRun: accountsAfterRun
   }
 }
