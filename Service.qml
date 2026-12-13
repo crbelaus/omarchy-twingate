@@ -48,7 +48,10 @@ Item {
 
   readonly property int refreshIntervalSec: intSetting("refreshIntervalSec", 15, 5, 300)
   readonly property bool busy: whichProcess.running || statusProcess.running || resourcesProcess.running
-    || accountsProcess.running || actionProcess.running || loginProcess.running || logoutProcess.running
+    || accountsProcess.running || actionProcess.running || logoutProcess.running
+  // Kept out of busy: a login waits on the browser for minutes, and the other
+  // controls stay usable meanwhile. The panel offers to cancel it instead.
+  readonly property bool loggingIn: loginProcess.running
 
   property string _statusOutput: ""
   property string _resourcesOutput: ""
@@ -56,11 +59,16 @@ Item {
   property string _actionOutput: ""
   property string _loginOutput: ""
   property bool _loginUrlOpened: false
+  property bool _loginCancelled: false
   property string _logoutOutput: ""
 
   // Hard ceiling on how much a single command may hand back.
   readonly property int _maxOutputBytes: 65536
 
+  // `head` writes through stdio, which fully buffers into a pipe and would
+  // hold every line back until the command exits; `stdbuf -o0` makes it pass
+  // each line on at once, which the login flow needs to see its URL.
+  //
   // Every command runs behind `head -c`, so the ceiling is enforced by the
   // kernel pipe rather than by us: once the limit is reached head exits, the
   // read end closes, and the producer takes SIGPIPE. A compromised or
@@ -78,12 +86,14 @@ Item {
   // passes that on.
   readonly property int _pollTimeoutSec: 10
   readonly property int _logoutTimeoutSec: 30
+  // `twingate account add` waits until the browser sign-in completes.
+  readonly property int _loginTimeoutSec: 300
 
   function _runner(argv, mergeStderr, timeoutSec) {
     var limit = timeoutSec > 0 ? 'timeout -k 2 ' + Math.floor(timeoutSec) + ' ' : ''
     var script = (mergeStderr ? '' : 'exec 2>/dev/null; ')
       + limit + '"$@"' + (mergeStderr ? ' 2>&1' : '')
-      + ' | head -c ' + _maxOutputBytes + '; exit ${PIPESTATUS[0]}'
+      + ' | stdbuf -o0 head -c ' + _maxOutputBytes + '; exit ${PIPESTATUS[0]}'
     return ["bash", "-c", script, "twingate-panel"].concat(argv)
   }
 
@@ -218,11 +228,27 @@ Item {
     if (!installed || name === "" || loginProcess.running) return
     _loginOutput = ""
     _loginUrlOpened = false
+    _loginCancelled = false
     lastError = ""
     actionStatus = "Starting Twingate login…"
     loginProcess.networkName = name
-    loginProcess.command = boundedMerged(["twingate", "account", "add"])
+    loginProcess.command = boundedMerged(["twingate", "account", "add"], _loginTimeoutSec)
     loginProcess.running = true
+  }
+
+  // Stopping the Process would kill only the bash wrapper and leave
+  // `twingate account add` waiting until its timeout. Signal the wrapper's
+  // `timeout` child instead: it passes SIGTERM on to the command, the
+  // pipeline ends, and loginProcess exits normally.
+  function cancelLogin() {
+    if (!loginProcess.running || loginProcess.processId === undefined) return
+    _loginCancelled = true
+    Quickshell.execDetached(["pkill", "-TERM", "-P", String(loginProcess.processId), "-x", "timeout"])
+  }
+
+  function lastLine(text) {
+    var lines = String(text || "").split("\n").filter(function(line) { return line.trim() !== "" })
+    return lines.length > 0 ? lines[lines.length - 1] : ""
   }
 
   function logout(email) {
@@ -237,6 +263,7 @@ Item {
 
   function openAuthUrlFrom(text) {
     if (_loginUrlOpened) return true
+    if (_loginCancelled) return false
     var match = String(text || "").match(/https?:\/\/\S+/)
     if (match && match[0]) {
       _loginUrlOpened = true
@@ -401,15 +428,28 @@ Item {
       networkName = ""
     }
     onExited: function(exitCode) {
-      var opened = root.openAuthUrlFrom(root._loginOutput)
-      if (exitCode !== 0 && !opened) {
-        root.lastError = root.elideStatus(root._loginOutput || "Twingate login failed")
+      if (root._loginCancelled) {
+        root.lastError = ""
+        root.actionStatus = "Login cancelled"
+        actionStatusTimer.restart()
+      } else if (root.timedOut(exitCode)) {
+        root.lastError = "Twingate login timed out"
         root.actionStatus = root.lastError
         actionStatusTimer.restart()
-      } else if (!opened) {
-        root.lastError = ""
-        root.actionStatus = ""
+      } else {
+        // Catches a URL on a last line that had no newline.
+        var opened = root.openAuthUrlFrom(root._loginOutput)
+        if (exitCode !== 0) {
+          // The output starts with the sign-in URL; the reason is at the end.
+          root.lastError = root.elideStatus(root.lastLine(root._loginOutput) || "Twingate login failed")
+          root.actionStatus = root.lastError
+          actionStatusTimer.restart()
+        } else {
+          root.lastError = ""
+          if (!opened) root.actionStatus = ""
+        }
       }
+      root._loginCancelled = false
       delayedRefresh.restart()
     }
   }

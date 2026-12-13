@@ -53,6 +53,7 @@ Panel {
   }
 
   function openLoginPrompt() {
+    if (twingate.loggingIn) return
     loginPromptOpen = true
     loginNetworkText = ""
     Qt.callLater(function() { if (loginRow.networkFieldItem) loginRow.networkFieldItem.forceActiveFocus() })
@@ -62,6 +63,12 @@ Panel {
     loginPromptOpen = false
     loginNetworkText = ""
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+  }
+
+  // While a login waits on the browser, the "Add account" row cancels it.
+  function activateLoginRow() {
+    if (twingate.loggingIn) twingate.cancelLogin()
+    else if (!twingate.busy) openLoginPrompt()
   }
 
   function submitLogin() {
@@ -115,7 +122,7 @@ Panel {
     ensureCursor()
     if (focusSection === "header") twingate.toggle()
     else if (focusSection === "accounts") { var a = selectedAccount(); if (a) twingate.logout(a.email) }
-    else if (focusSection === "login") root.openLoginPrompt()
+    else if (focusSection === "login") activateLoginRow()
     else if (focusSection === "resources") { var r = selectedResource(); if (r) twingate.copyToClipboard(r.address) }
   }
 
@@ -468,10 +475,10 @@ Panel {
       MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: twingate.busy ? Qt.ArrowCursor : Qt.PointingHandCursor
-        enabled: !twingate.busy
+        cursorShape: twingate.loggingIn || !twingate.busy ? Qt.PointingHandCursor : Qt.ArrowCursor
+        enabled: twingate.loggingIn || !twingate.busy
         onEntered: { root.cursorActive = true; root.focusSection = "login" }
-        onClicked: root.openLoginPrompt()
+        onClicked: root.activateLoginRow()
       }
 
       RowLayout {
@@ -484,7 +491,7 @@ Panel {
         spacing: Style.space(8)
 
         Text {
-          text: "󰐕"
+          text: twingate.loggingIn ? "󰜺" : "󰐕"
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.heading
@@ -493,7 +500,7 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: "Add account"
+          text: twingate.loggingIn ? "Waiting for browser sign-in · cancel" : "Add account"
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.body

@@ -25,7 +25,9 @@ AUR package.
 - Right-click the bar icon to toggle without opening the panel.
 - The **ACCOUNT** section shows your logged-in account (email and network)
   with a log-out button, and an **Add account** row to log in — it opens your
-  browser to finish authentication after you type your network name.
+  browser to finish authentication after you type your network name. While
+  the browser sign-in is pending, the row turns into a cancel button; an
+  unfinished sign-in is abandoned after 5 minutes.
 - The **RESOURCES** section lists your authorized resources while connected,
   with a button to copy each address to the clipboard.
 
@@ -82,6 +84,7 @@ a shell string, so values that came out of the CLI — account emails, network
 names — are never re-parsed as shell syntax.
 
 The status, resources, and account checks run under `timeout` with a 10s
-limit, and logging out has a 30s limit, so a hung `twingate` process is
-killed instead of left running. Connecting and disconnecting have no limit,
+limit, logging out has a 30s limit, and logging in has a 5-minute limit for
+the browser sign-in, so a hung `twingate` process is killed instead of left
+running. Connecting and disconnecting have no limit,
 because `pkexec` waits for as long as the password prompt is open.
