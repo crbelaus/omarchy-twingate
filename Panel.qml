@@ -126,25 +126,22 @@ Panel {
     else if (focusSection === "resources") { var r = selectedResource(); if (r) twingate.copyToClipboard(r.address) }
   }
 
+  // Only the resource list scrolls; the rest of the panel is always visible.
   function scrollItemIntoView(item) {
-    if (!panelFlick || !item) return
+    if (!resourceFlick || !item) return
     Qt.callLater(function() {
       if (!item) return
-      var margin = Style.space(6)
-      var point = item.mapToItem(panelFlick.contentItem, 0, 0)
-      var top = point.y
+      var top = item.mapToItem(resourceFlick.contentItem, 0, 0).y
       var bottom = top + item.height
-      var viewTop = panelFlick.contentY
-      var viewBottom = viewTop + panelFlick.height
-      var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
-      if (top < viewTop + margin) panelFlick.contentY = Math.max(0, top - margin)
-      else if (bottom > viewBottom - margin) panelFlick.contentY = Math.min(maxY, bottom + margin - panelFlick.height)
+      var maxY = Math.max(0, resourceFlick.contentHeight - resourceFlick.height)
+      if (top < resourceFlick.contentY) resourceFlick.contentY = Math.max(0, top)
+      else if (bottom > resourceFlick.contentY + resourceFlick.height)
+        resourceFlick.contentY = Math.min(maxY, bottom - resourceFlick.height)
     })
   }
 
   function scrollCursorIntoView() {
-    if (focusSection === "accounts" && accountColumn && accountIndex >= 0 && accountIndex < accountColumn.children.length) scrollItemIntoView(accountColumn.children[accountIndex])
-    else if (focusSection === "resources" && resourceColumn && resourceIndex >= 0 && resourceIndex < resourceColumn.children.length) scrollItemIntoView(resourceColumn.children[resourceIndex])
+    if (focusSection === "resources" && resourceColumn && resourceIndex >= 0 && resourceIndex < resourceColumn.children.length) scrollItemIntoView(resourceColumn.children[resourceIndex])
   }
 
   function setHeaderCursor() {
@@ -170,7 +167,7 @@ Panel {
   onOpenedChanged: if (opened) {
     cursorActive = false
     loginPromptOpen = false
-    if (panelFlick) panelFlick.contentY = 0
+    if (resourceFlick) resourceFlick.contentY = 0
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
   onAccountIndexChanged: scrollCursorIntoView()
@@ -230,7 +227,9 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(560))
+    contentHeight: panel.fittedContentHeight(
+      fixedColumn.implicitHeight + (root.showResources ? column.spacing + resourceColumn.implicitHeight : 0),
+      Style.space(560))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -249,20 +248,16 @@ Panel {
         else if (t === "l" || t === "L") root.openLoginPrompt()
       }
 
-      Flickable {
-        id: panelFlick
-        anchors.fill: parent
-        contentWidth: width
-        contentHeight: column.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.VerticalFlick
-        interactive: contentHeight > height
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+      // Everything but the resource rows stays put; only the rows scroll,
+      // in whatever height the panel has left below the fixed part.
+      Column {
+        id: column
+        width: parent.width
+        spacing: Style.space(10)
 
         Column {
-          id: column
-          width: panelFlick.width
+          id: fixedColumn
+          width: parent.width
           spacing: Style.space(12)
 
           Item {
@@ -413,22 +408,37 @@ Panel {
               font.pixelSize: Style.font.body
               horizontalAlignment: Text.AlignHCenter
             }
+          }
+        }
 
-            Column {
-              id: resourceColumn
-              visible: root.showResources
-              width: parent.width
-              spacing: Style.space(6)
+        Flickable {
+          id: resourceFlick
+          visible: root.showResources
+          width: parent.width
+          // At least a couple of rows stay visible on a very short screen.
+          height: Math.min(resourceColumn.implicitHeight,
+            Math.max(Style.space(80), keyCatcher.height - fixedColumn.implicitHeight - column.spacing))
+          contentWidth: width
+          contentHeight: resourceColumn.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          flickableDirection: Flickable.VerticalFlick
+          interactive: contentHeight > height
+          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-              Repeater {
-                model: twingate.resources
-                ResourceRow {
-                  required property var modelData
-                  required property int index
-                  width: resourceColumn.width
-                  resource: modelData
-                  rowIndex: index
-                }
+          Column {
+            id: resourceColumn
+            width: resourceFlick.width
+            spacing: Style.space(6)
+
+            Repeater {
+              model: twingate.resources
+              ResourceRow {
+                required property var modelData
+                required property int index
+                width: resourceColumn.width
+                resource: modelData
+                rowIndex: index
               }
             }
           }
