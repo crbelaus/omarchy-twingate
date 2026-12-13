@@ -53,9 +53,10 @@ Inside the panel:
 - **Connect/disconnect fails** — confirm `twingate connect` / `twingate
   disconnect` work from a terminal. The widget just runs those commands
   directly and surfaces whatever error they return.
-- **Icon stays on "Checking…" or seems stuck** — `twingate status` can hang
-  while the daemon socket is flapping; the widget kills a stuck status check
-  after 10s and retries on the next poll.
+- **Status shows "Not responding"** — `twingate status` can hang while the
+  daemon socket is flapping. Each status, resources, and account check is
+  killed after 10s and tried again on the next poll. Check that the daemon is
+  running with `systemctl status twingate`.
 - **Resources list is empty** — resources only load while connected, and the
   panel only requests the default (non-hidden) list; a hint in the section
   header shows how many background resources are hidden.
@@ -79,3 +80,8 @@ grow the shell's memory by streaming output at it. Command arguments are
 passed as bash positional parameters (`"$@"`) rather than interpolated into
 a shell string, so values that came out of the CLI — account emails, network
 names — are never re-parsed as shell syntax.
+
+The status, resources, and account checks run under `timeout` with a 10s
+limit, and logging out has a 30s limit, so a hung `twingate` process is
+killed instead of left running. Connecting and disconnecting have no limit,
+because `pkexec` waits for as long as the password prompt is open.

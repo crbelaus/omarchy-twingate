@@ -52,20 +52,37 @@ Item {
   // The command is passed as bash's positional arguments (`bash -c <script>
   // <argv0> <argv...>`) and referenced as "$@", so nothing that came out of
   // the CLI is ever spliced into a shell string.
-  readonly property string _quietRunner:
-    'exec 2>/dev/null; "$@" | head -c ' + _maxOutputBytes + '; exit ${PIPESTATUS[0]}'
-  readonly property string _mergedRunner:
-    '"$@" 2>&1 | head -c ' + _maxOutputBytes + '; exit ${PIPESTATUS[0]}'
+  //
+  // Commands that must not hang run under `timeout`. Stopping a Process only
+  // kills the `bash -c` wrapper, and the `twingate` child would outlive it.
+  // `timeout` kills the child itself: SIGTERM at the deadline, then SIGKILL 2s
+  // later. It exits 124 (or 137 after SIGKILL), and `exit ${PIPESTATUS[0]}`
+  // passes that on.
+  readonly property int _pollTimeoutSec: 10
+  readonly property int _logoutTimeoutSec: 30
+
+  function _runner(argv, mergeStderr, timeoutSec) {
+    var limit = timeoutSec > 0 ? 'timeout -k 2 ' + Math.floor(timeoutSec) + ' ' : ''
+    var script = (mergeStderr ? '' : 'exec 2>/dev/null; ')
+      + limit + '"$@"' + (mergeStderr ? ' 2>&1' : '')
+      + ' | head -c ' + _maxOutputBytes + '; exit ${PIPESTATUS[0]}'
+    return ["bash", "-c", script, "twingate-panel"].concat(argv)
+  }
 
   // Bounded, stderr discarded — for commands whose stdout we parse.
-  function boundedQuiet(argv) {
-    return ["bash", "-c", _quietRunner, "twingate-panel"].concat(argv)
+  // timeoutSec of 0 means no timeout.
+  function boundedQuiet(argv, timeoutSec) {
+    return _runner(argv, false, timeoutSec || 0)
   }
 
   // Bounded, stderr folded into stdout — for commands whose failure message we
   // want to show the user.
-  function boundedMerged(argv) {
-    return ["bash", "-c", _mergedRunner, "twingate-panel"].concat(argv)
+  function boundedMerged(argv, timeoutSec) {
+    return _runner(argv, true, timeoutSec || 0)
+  }
+
+  function timedOut(exitCode) {
+    return exitCode === 124 || exitCode === 137
   }
 
   // Second layer of defence: even inside the ceiling, never let a property
@@ -106,40 +123,37 @@ Item {
       return
     }
     if (!whichProcess.running) {
-      whichProcess.command = boundedQuiet(["which", "twingate"])
+      whichProcess.command = boundedQuiet(["which", "twingate"], _pollTimeoutSec)
       whichProcess.running = true
     }
   }
 
+  // A poll still running from the last tick is left alone. Its timeout
+  // guarantees that it exits, so the next tick starts it again.
   function refreshStatusAndAccounts() {
     if (!installed) return
-    var launched = false
     if (!statusProcess.running) {
       _statusOutput = ""
-      statusProcess.command = boundedQuiet(["twingate", "status"])
+      statusProcess.command = boundedQuiet(["twingate", "status"], _pollTimeoutSec)
       statusProcess.running = true
-      launched = true
     }
     if (!resourcesProcess.running) {
       _resourcesOutput = ""
-      resourcesProcess.command = boundedQuiet(["twingate", "resources"])
+      resourcesProcess.command = boundedQuiet(["twingate", "resources"], _pollTimeoutSec)
       resourcesProcess.running = true
-      launched = true
     }
     if (!accountsProcess.running) {
       _accountsOutput = ""
-      accountsProcess.command = boundedQuiet(["twingate", "account", "list"])
+      accountsProcess.command = boundedQuiet(["twingate", "account", "list"], _pollTimeoutSec)
       accountsProcess.running = true
-      launched = true
     }
-    if (launched && !pollWatchdog.running) pollWatchdog.start()
   }
 
   function parseStatus(raw, exitCode) {
     var text = String(raw || "").split("\n")[0].trim()
     if (exitCode !== 0 || text === "") {
       running = false
-      statusText = "Unavailable"
+      statusText = timedOut(exitCode) ? "Not responding" : "Unavailable"
       return
     }
     running = text.toLowerCase().indexOf("online") === 0
@@ -166,6 +180,9 @@ Item {
     runAction(["pkexec", "twingate", "disconnect"], "Disconnecting…")
   }
 
+  // No timeout here: pkexec waits for the polkit password prompt for as long
+  // as it is open. Once authorized, pkexec becomes the root `twingate`
+  // process, and a timeout running as the user could not signal it anyway.
   function runAction(command, label) {
     lastError = ""
     actionStatus = label || ""
@@ -192,7 +209,7 @@ Item {
     _logoutOutput = ""
     lastError = ""
     loggingOutEmail = id
-    logoutProcess.command = boundedMerged(["twingate", "account", "logout", id])
+    logoutProcess.command = boundedMerged(["twingate", "account", "logout", id], _logoutTimeoutSec)
     logoutProcess.running = true
   }
 
@@ -223,21 +240,6 @@ Item {
     interval: 600
     repeat: false
     onTriggered: root.refresh()
-  }
-
-  Timer {
-    // A status/resources/accounts process that never exits (the twingated
-    // socket can hang while the network is coming and going) would otherwise
-    // leave the panel stale forever. Reap anything still running well inside
-    // the refresh interval so the next tick starts clean.
-    id: pollWatchdog
-    interval: 10000
-    repeat: false
-    onTriggered: {
-      if (statusProcess.running) statusProcess.running = false
-      if (resourcesProcess.running) resourcesProcess.running = false
-      if (accountsProcess.running) accountsProcess.running = false
-    }
   }
 
   Timer {
@@ -382,7 +384,8 @@ Item {
     onStarted: write("y\n")
     onExited: function(exitCode) {
       if (exitCode !== 0) {
-        root.lastError = root.elideStatus(root._logoutOutput || "Twingate logout failed")
+        root.lastError = root.timedOut(exitCode) ? "Twingate logout timed out"
+          : root.elideStatus(root._logoutOutput || "Twingate logout failed")
         root.actionStatus = root.lastError
         actionStatusTimer.restart()
       } else {
