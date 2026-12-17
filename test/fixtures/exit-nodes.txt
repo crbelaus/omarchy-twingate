@@ -1,0 +1,5 @@
+Non-Resource traffic currently isn’t being routed through Twingate
+
+EXIT NETWORK NAME	TIME LEFT
+Ghana            	--
+

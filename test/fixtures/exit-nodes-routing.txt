@@ -1,0 +1,6 @@
+Routing all traffic through Twingate for 2 hours
+
+EXIT NETWORK NAME	TIME LEFT
+Frankfurt        	--
+Ghana            	2 hours
+

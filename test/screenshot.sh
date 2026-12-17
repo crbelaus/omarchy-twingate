@@ -4,8 +4,13 @@
 # opens the Twingate panel with made-up data, and waits for you to take a
 # screenshot. Press Enter (or Ctrl-C) to restart the shell normally.
 #
-#   test/screenshot.sh            # connected, with resources
-#   test/screenshot.sh offline    # disconnected
+#   test/screenshot.sh                   # connected, with resources and
+#                                        # all traffic routed through London
+#   test/screenshot.sh offline           # disconnected
+#   test/screenshot.sh online ""         # connected, no exit network in use
+#   test/screenshot.sh online Frankfurt  # routed through another exit network
+#
+# Picking or stopping an exit network in the panel works too.
 #
 # The plugin must be installed and enabled on the bar.
 
@@ -14,12 +19,15 @@ set -euo pipefail
 state=${1:-online}
 fake=$(mktemp -d -t twingate-fake-XXXXXX)
 echo "$state" >"$fake/state"
+# The exit network in use; empty while all traffic is not routed.
+echo "${2-London}" >"$fake/exit-node"
 
 cat >"$fake/twingate" <<EOF
 #!/bin/bash
 state_file=${fake@Q}/state
 EOF
 cat >>"$fake/twingate" <<'EOF'
+exit_file=${state_file%/*}/exit-node
 state=$(<"$state_file")
 case "$1 ${2:-}" in
   "status "*)
@@ -45,6 +53,29 @@ OUT
   "account list")
     printf 'EMAIL           \tNETWORK\tNETWORK URL\n'
     printf 'jane@acme.io    \tAcme   \tacme.twingate.com\n' ;;
+  "exit-node list")
+    if [[ $state != online ]]; then
+      echo "Twingate must be connected to display available resources."
+      exit 0
+    fi
+    exit_node=$(<"$exit_file")
+    if [[ -n $exit_node ]]; then
+      echo "Routing all traffic through Twingate for 8 hours"
+    else
+      echo "Non-Resource traffic currently isn’t being routed through Twingate"
+    fi
+    echo
+    printf 'EXIT NETWORK NAME\tTIME LEFT\n'
+    for node in Frankfurt London "New York"; do
+      left=--
+      [[ $node == "$exit_node" ]] && left="8 hours"
+      printf '%-17s\t%s\n' "$node" "$left"
+    done
+    echo ;;
+  "exit-node start" | "exit-node switch")
+    sleep 1; echo "$3" >"$exit_file" ;;
+  "exit-node stop")
+    sleep 1; : >"$exit_file" ;;
   "connect "*)
     sleep 1; echo online >"$state_file" ;;
   "disconnect "*)

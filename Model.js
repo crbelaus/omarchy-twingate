@@ -128,6 +128,70 @@ function accountsAfterRun(raw, exitCode) {
   return exitCode === 0 ? parseAccounts(raw) : null
 }
 
+// `twingate exit-node list` prints a one-line routing summary ("Non-Resource
+// traffic currently isn't being routed through Twingate", or "Routing all
+// traffic through Twingate for …" while an exit network is in use), then a
+// tab-separated table (EXIT NETWORK NAME, TIME LEFT). TIME LEFT is "--" for
+// every network that is not in use. With none at all it prints "No exit nodes
+// are available" instead.
+//
+// The in-use network is the row with a TIME LEFT. When routing is on but no
+// row has one, `fallbackName` (the network we last selected) is used if it
+// is still listed, or the only network if there is just one.
+function isNoValue(text) {
+  var value = String(text || "").trim()
+  return value === "" || /^-+$/.test(value)
+}
+
+function parseExitNodes(raw, fallbackName) {
+  var empty = { routing: false, nodes: [], activeName: "" }
+  var text = String(raw || "").trim()
+  if (text === "" || /no exit nodes are available/i.test(text) || /must be connected/i.test(text)) return empty
+
+  var lines = text.split(/\r?\n/)
+  var routing = false
+  var headerIndex = -1
+  for (var i = 0; i < lines.length; i++) {
+    var cells = splitTabLine(lines[i])
+    if (cells[0] === "EXIT NETWORK NAME") {
+      headerIndex = i
+      break
+    }
+    if (/^routing all traffic through twingate/i.test(lines[i].trim())) routing = true
+  }
+  if (headerIndex === -1) return { routing: routing, nodes: [], activeName: "" }
+
+  var nodes = []
+  var activeName = ""
+  for (var j = headerIndex + 1; j < lines.length; j++) {
+    var line = lines[j]
+    if (line.trim() === "" || line.indexOf("\t") === -1) continue
+    var cols = splitTabLine(line)
+    if (cols[0] === "") continue
+    var timeLeft = isNoValue(cols[1]) ? "" : cols[1]
+    if (routing && timeLeft !== "" && activeName === "") activeName = cols[0]
+    nodes.push({ name: cols[0], timeLeft: timeLeft, active: false })
+  }
+
+  if (routing && activeName === "") {
+    var wanted = String(fallbackName || "")
+    for (var k = 0; k < nodes.length; k++) {
+      if (nodes[k].name === wanted) activeName = wanted
+    }
+    if (activeName === "" && nodes.length === 1) activeName = nodes[0].name
+  }
+  for (var n = 0; n < nodes.length; n++) nodes[n].active = nodes[n].name === activeName
+
+  return { routing: routing, nodes: nodes, activeName: activeName }
+}
+
+// Same for `twingate exit-node list`: null keeps the previous exit networks,
+// except that a disconnected client has none.
+function exitNodesAfterRun(raw, exitCode, fallbackName) {
+  if (/must be connected/i.test(String(raw || ""))) return { routing: false, nodes: [], activeName: "" }
+  return exitCode === 0 ? parseExitNodes(raw, fallbackName) : null
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isAuthRequired: isAuthRequired,
@@ -137,6 +201,8 @@ if (typeof module !== "undefined") {
     parseAccounts: parseAccounts,
     findAuthUrl: findAuthUrl,
     resourcesAfterRun: resourcesAfterRun,
-    accountsAfterRun: accountsAfterRun
+    accountsAfterRun: accountsAfterRun,
+    parseExitNodes: parseExitNodes,
+    exitNodesAfterRun: exitNodesAfterRun
   }
 }

@@ -36,6 +36,12 @@ AUR package.
   with when each one's authentication expires, and a button to copy each
   address to the clipboard. A resource that needs you to sign in again is
   marked with a red lock.
+- The **ROUTE ALL TRAFFIC** section lists the exit networks your Twingate
+  network offers, while connected (it is hidden when there are none). Click
+  one to send all your traffic through it — or pick another to switch. The
+  network in use is marked, shows how long it has left, and has a stop
+  button that goes back to routing only resource traffic through Twingate.
+  The header then reads "All traffic via <network>".
 - Errors are shown in red under the header until you start the next action.
 
 ### Keyboard shortcuts
@@ -44,7 +50,8 @@ Inside the panel:
 
 - `j` / `k` or arrows: move cursor
 - `enter` / `space`: activate current row (toggle, log out, copy address,
-  add an account or cancel a pending sign-in)
+  add an account or cancel a pending sign-in, use an exit network or stop
+  the one in use)
 - `t`: toggle Twingate
 - `r`: refresh status
 - `l`: open the login prompt
@@ -54,7 +61,7 @@ Inside the panel:
 
 | Key                  | Description               | Default |
 | --------------------- | -------------------------- | ------- |
-| `refreshIntervalSec`  | How often to poll, in seconds. While the panel is closed only `twingate status` is polled; resources and accounts are fetched when it opens and on each poll while it stays open | `15` |
+| `refreshIntervalSec`  | How often to poll, in seconds. While the panel is closed only `twingate status` is polled; resources, accounts, and exit networks are fetched when it opens and on each poll while it stays open | `15` |
 
 ## Troubleshooting
 
@@ -77,10 +84,19 @@ Inside the panel:
   list; a hint in the section header shows how many background resources are
   hidden.
 
+- **No ROUTE ALL TRAFFIC section** — it only shows while connected and when
+  `twingate exit-node list` lists at least one exit network; your admin
+  decides which ones you can use.
+- **Exit network change fails** — the widget runs `twingate exit-node start
+  <name>`, `switch <name>` and `stop`; run them from a terminal to see the
+  full error.
+
 ## Security
 
-The plugin runs `twingate status`, `twingate resources`, and `twingate
-account list` as your own user. Connecting and disconnecting run `twingate
+The plugin runs `twingate status`, `twingate resources`, `twingate account
+list`, and `twingate exit-node list` as your own user. Choosing or stopping
+an exit network runs `twingate exit-node start`, `switch`, or `stop`, also as
+your own user, since the CLI makes that change through the daemon's socket. Connecting and disconnecting run `twingate
 connect` / `twingate disconnect` via `pkexec`, matching what the CLI itself
 requires. Logging in runs `twingate account add` (which opens your browser
 for authentication); logging out runs `twingate account logout` for the
@@ -95,15 +111,15 @@ see the data, so a malfunctioning or compromised `twingate` binary cannot
 grow the shell's memory by streaming output at it. Command arguments are
 passed as bash positional parameters (`"$@"`) rather than interpolated into
 a shell string, so values that came out of the CLI — account emails, network
-names — are never re-parsed as shell syntax. Copying an address runs
-`wl-copy` with the address as an argument, also without a shell.
+names, exit network names — are never re-parsed as shell syntax. Copying an
+address runs `wl-copy` with the address as an argument, also without a shell.
 
 Logging in opens only an `https` link on `twingate.com` or one of its
 subdomains from the `twingate account add` output; any other link it might
 print is ignored.
 
 The status, resources, and account checks run under `timeout` with a 10s
-limit, logging out has a 30s limit, and logging in has a 5-minute limit for
+limit, logging out and changing the exit network have a 30s limit, and logging in has a 5-minute limit for
 the browser sign-in, so a hung `twingate` process is killed instead of left
 running. Connecting and disconnecting have no limit, because `pkexec` waits
 for as long as the password prompt is open.

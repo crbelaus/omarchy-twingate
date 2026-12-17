@@ -15,6 +15,7 @@ Panel {
   property string focusSection: "header"
   property int accountIndex: 0
   property int resourceIndex: 0
+  property int exitIndex: 0
   property bool cursorActive: false
   property bool loginPromptOpen: false
   property string loginNetworkText: ""
@@ -33,6 +34,7 @@ Panel {
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property bool showResources: twingate.active && twingate.resources.length > 0
+  readonly property bool showExits: twingate.active && twingate.exitNodes.length > 0
   // Only claim the header cursor when the switch is actually on screen —
   // "header" stays navigable, but an absent CLI leaves nothing to highlight.
   readonly property bool headerHasCursor: cursorActive && focusSection === "header" && twingate.installed
@@ -44,6 +46,19 @@ Panel {
   function selectedAccount() {
     if (twingate.accounts.length === 0) return null
     return twingate.accounts[Math.max(0, Math.min(accountIndex, twingate.accounts.length - 1))]
+  }
+
+  function selectedExitNode() {
+    if (twingate.exitNodes.length === 0) return null
+    return twingate.exitNodes[Math.max(0, Math.min(exitIndex, twingate.exitNodes.length - 1))]
+  }
+
+  // Selecting the network in use turns routing off; any other one starts or
+  // switches to it.
+  function activateExitNode(node) {
+    if (!node || twingate.busy) return
+    if (node.active) twingate.stopExitNode()
+    else twingate.selectExitNode(node.name)
   }
 
   function selectedResource() {
@@ -79,6 +94,8 @@ Panel {
   function ensureCursor() {
     if (accountIndex >= twingate.accounts.length) accountIndex = Math.max(0, twingate.accounts.length - 1)
     if (resourceIndex >= twingate.resources.length) resourceIndex = Math.max(0, twingate.resources.length - 1)
+    if (exitIndex >= twingate.exitNodes.length) exitIndex = Math.max(0, twingate.exitNodes.length - 1)
+    if (focusSection === "exits" && !showExits) focusSection = "login"
     if (focusSection === "accounts" && twingate.accounts.length === 0) focusSection = "header"
     if (focusSection === "resources" && !showResources) focusSection = "login"
   }
@@ -102,13 +119,27 @@ Panel {
       if (dy < 0) {
         if (twingate.accounts.length > 0) { focusSection = "accounts"; accountIndex = twingate.accounts.length - 1 }
         else focusSection = "header"
+      } else if (showExits) {
+        focusSection = "exits"
+        exitIndex = 0
       } else if (showResources) {
         focusSection = "resources"
       }
+    } else if (focusSection === "exits") {
+      if (dy < 0) {
+        if (exitIndex <= 0) focusSection = "login"
+        else exitIndex--
+      } else if (exitIndex < twingate.exitNodes.length - 1) {
+        exitIndex++
+      } else if (showResources) {
+        focusSection = "resources"
+        resourceIndex = 0
+      }
     } else if (focusSection === "resources") {
       if (dy < 0) {
-        if (resourceIndex <= 0) focusSection = "login"
-        else resourceIndex--
+        if (resourceIndex > 0) resourceIndex--
+        else if (showExits) { focusSection = "exits"; exitIndex = twingate.exitNodes.length - 1 }
+        else focusSection = "login"
       } else if (resourceIndex < twingate.resources.length - 1) {
         resourceIndex++
       }
@@ -122,6 +153,7 @@ Panel {
     if (focusSection === "header") twingate.toggle()
     else if (focusSection === "accounts") { var a = selectedAccount(); if (a) twingate.logout(a.email) }
     else if (focusSection === "login") activateLoginRow()
+    else if (focusSection === "exits") activateExitNode(selectedExitNode())
     else if (focusSection === "resources") { var r = selectedResource(); if (r) twingate.copyToClipboard(r.address) }
   }
 
@@ -154,6 +186,12 @@ Panel {
     accountIndex = index
   }
 
+  function setExitCursor(index) {
+    cursorActive = true
+    focusSection = "exits"
+    exitIndex = index
+  }
+
   function setResourceCursor(index) {
     cursorActive = true
     focusSection = "resources"
@@ -182,6 +220,7 @@ Panel {
     target: twingate
     function onAccountsChanged() { root.ensureCursor() }
     function onResourcesChanged() { root.ensureCursor() }
+    function onExitNodesChanged() { root.ensureCursor() }
   }
 
   IpcHandler {
@@ -194,6 +233,8 @@ Panel {
     function refresh(): string { twingate.refresh(); return "ok" }
     function start(): void { twingate.start() }
     function stop(): void { twingate.stop() }
+    function exitNode(name: string): void { twingate.selectExitNode(name) }
+    function stopExitNode(): void { twingate.stopExitNode() }
     function status(): string { return twingate.statusText }
   }
 
@@ -274,7 +315,10 @@ Panel {
               title: "Twingate"
               meta: !twingate.installed ? twingate.statusText
                 : twingate.pending ? twingate.pendingText
-                : (twingate.active ? root.heroPhraseText : "Disconnected")
+                : !twingate.active ? "Disconnected"
+                : twingate.exitRouting
+                  ? (twingate.activeExitNode !== "" ? "All traffic via " + twingate.activeExitNode : "Routing all traffic")
+                : root.heroPhraseText
               foreground: root.foreground
               fontFamily: root.fontFamily
               iconOpacity: twingate.active ? 1.0 : 0.5
@@ -381,6 +425,40 @@ Panel {
           }
 
           PanelSeparator {
+            visible: root.showExits
+            foreground: root.foreground
+          }
+
+          Column {
+            visible: root.showExits
+            width: parent.width
+            spacing: Style.space(10)
+
+            PanelSectionHeader {
+              text: "ROUTE ALL TRAFFIC"
+              foreground: root.foreground
+              fontFamily: root.fontFamily
+            }
+
+            Column {
+              id: exitColumn
+              width: parent.width
+              spacing: Style.space(6)
+
+              Repeater {
+                model: twingate.exitNodes
+                ExitNodeRow {
+                  required property var modelData
+                  required property int index
+                  width: exitColumn.width
+                  node: modelData
+                  rowIndex: index
+                }
+              }
+            }
+          }
+
+          PanelSeparator {
             visible: twingate.active
             foreground: root.foreground
           }
@@ -449,7 +527,7 @@ Panel {
   Timer {
     id: phraseTimer
     interval: 2800
-    running: root.opened && twingate.active && !twingate.pending
+    running: root.opened && twingate.active && !twingate.pending && !twingate.exitRouting
     repeat: true
     onTriggered: phraseSwap.restart()
   }
@@ -616,6 +694,96 @@ Panel {
         enabled: !twingate.busy
         Layout.alignment: Qt.AlignVCenter
         onClicked: if (accountRow.account) twingate.logout(accountRow.account.email)
+      }
+    }
+  }
+
+  component ExitNodeRow: CursorSurface {
+    id: exitRow
+    property var node: null
+    property int rowIndex: 0
+    readonly property string nodeName: node ? String(node.name || "Unknown") : "Unknown"
+    readonly property bool inUse: node !== null && node.active === true
+    readonly property bool changing: twingate.exitChanging
+      && (twingate.exitTarget === nodeName || (twingate.exitTarget === "" && inUse))
+    readonly property string caption: {
+      if (changing) return twingate.exitTarget === "" ? "Stopping…" : "Connecting…"
+      if (!inUse) return ""
+      var timeLeft = node ? String(node.timeLeft || "") : ""
+      return timeLeft !== "" ? "In use  ·  " + timeLeft + " left" : "In use"
+    }
+
+    hasCursor: root.cursorActive && root.focusSection === "exits" && root.exitIndex === rowIndex
+    foreground: root.foreground
+    fill: root.hoverFill
+    opacity: changing ? 0.6 : 1.0
+
+    implicitHeight: exitContent.implicitHeight + Style.spacing.rowPaddingX
+
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      enabled: !twingate.busy
+      cursorShape: exitRow.inUse ? Qt.ArrowCursor : Qt.PointingHandCursor
+      onEntered: root.setExitCursor(exitRow.rowIndex)
+      onClicked: if (!exitRow.inUse) root.activateExitNode(exitRow.node)
+    }
+
+    RowLayout {
+      id: exitContent
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(8)
+      spacing: Style.space(8)
+
+      Text {
+        text: exitRow.inUse ? "󰐾" : "󰐽"
+        color: exitRow.inUse ? root.foreground : root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.icon
+        Layout.alignment: Qt.AlignVCenter
+      }
+
+      ColumnLayout {
+        Layout.fillWidth: true
+        spacing: Style.space(1)
+
+        Text {
+          Layout.fillWidth: true
+          text: exitRow.nodeName
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          elide: Text.ElideRight
+          textFormat: Text.PlainText
+        }
+
+        Text {
+          Layout.fillWidth: true
+          visible: exitRow.caption !== ""
+          text: exitRow.caption
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+          textFormat: Text.PlainText
+        }
+      }
+
+      // Same height as the other rows' buttons, so selecting a network does
+      // not make its row jump.
+      PanelActionButton {
+        iconText: "󰅖"
+        tooltipText: "Stop routing all traffic"
+        foreground: root.foreground
+        hoverColor: root.urgent
+        fontFamily: root.fontFamily
+        opacity: exitRow.inUse ? 1.0 : 0.0
+        enabled: exitRow.inUse && !twingate.busy
+        Layout.alignment: Qt.AlignVCenter
+        onClicked: twingate.stopExitNode()
       }
     }
   }

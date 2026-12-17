@@ -5,7 +5,7 @@
   "version": "3.1.1",
   "author": "crbelaus",
   "license": "MIT",
-  "description": "Twingate VPN status, connection toggle, resources, and account login/logout",
+  "description": "Twingate VPN status, connection toggle, resources, exit networks, and account login/logout",
   "kinds": [
     "bar-widget"
   ],

@@ -151,3 +151,63 @@ test("findAuthUrl: skips links that are not on twingate.com", () => {
     ""
   ]) assert.equal(Model.findAuthUrl(bad), "", bad)
 })
+
+// exit-nodes.txt is real output. While routing is on the CLI prints "Routing
+// all traffic through Twingate for …" and the TIME LEFT of the network in use;
+// exit-nodes-routing.txt is built from those strings in the CLI binary.
+test("parseExitNodes: networks listed, routing off", () => {
+  const parsed = Model.parseExitNodes(fixture("exit-nodes.txt"))
+  assert.deepEqual(parsed, {
+    routing: false,
+    activeName: "",
+    nodes: [{ name: "Ghana", timeLeft: "", active: false }]
+  })
+})
+
+test("parseExitNodes: routing through the network that has time left", () => {
+  const parsed = Model.parseExitNodes(fixture("exit-nodes-routing.txt"))
+  assert.equal(parsed.routing, true)
+  assert.equal(parsed.activeName, "Ghana")
+  assert.deepEqual(parsed.nodes, [
+    { name: "Frankfurt", timeLeft: "", active: false },
+    { name: "Ghana", timeLeft: "2 hours", active: true }
+  ])
+})
+
+test("parseExitNodes: routing with no time left falls back to the last selection, then a lone network", () => {
+  const raw = "Routing all traffic through Twingate for a while\n\nEXIT NETWORK NAME\tTIME LEFT\nFrankfurt\t--\nGhana\t--\n"
+  assert.equal(Model.parseExitNodes(raw, "Frankfurt").activeName, "Frankfurt")
+  assert.equal(Model.parseExitNodes(raw, "Gone").activeName, "")
+  assert.equal(Model.parseExitNodes(raw).nodes.some(n => n.active), false)
+  const lone = "Routing all traffic through Twingate\n\nEXIT NETWORK NAME\tTIME LEFT\nGhana\t--\n"
+  assert.equal(Model.parseExitNodes(lone).activeName, "Ghana")
+})
+
+test("parseExitNodes: time left is ignored while routing is off", () => {
+  const raw = "Non-Resource traffic currently isn't being routed through Twingate\n\nEXIT NETWORK NAME\tTIME LEFT\nGhana\t1 hour\n"
+  const parsed = Model.parseExitNodes(raw, "Ghana")
+  assert.equal(parsed.routing, false)
+  assert.equal(parsed.activeName, "")
+  assert.equal(parsed.nodes[0].active, false)
+})
+
+test("parseExitNodes: none available, disconnected or empty", () => {
+  const empty = { routing: false, nodes: [], activeName: "" }
+  assert.deepEqual(Model.parseExitNodes(fixture("exit-nodes-none.txt")), empty)
+  assert.deepEqual(Model.parseExitNodes(fixture("resources-disconnected.txt")), empty)
+  assert.deepEqual(Model.parseExitNodes(""), empty)
+  assert.deepEqual(Model.parseExitNodes(undefined), empty)
+})
+
+test("parseExitNodes: markup-shaped names are kept as plain data", () => {
+  const raw = "EXIT NETWORK NAME\tTIME LEFT\n<img src=\"https://example.invalid/x\">\t--\n"
+  assert.equal(Model.parseExitNodes(raw).nodes[0].name, "<img src=\"https://example.invalid/x\">")
+})
+
+test("exitNodesAfterRun: keeps the previous list on failure, clears it when disconnected", () => {
+  assert.equal(Model.exitNodesAfterRun(fixture("exit-nodes.txt"), 1), null)
+  assert.equal(Model.exitNodesAfterRun("", 124), null)
+  assert.deepEqual(Model.exitNodesAfterRun(fixture("resources-disconnected.txt"), 1),
+    { routing: false, nodes: [], activeName: "" })
+  assert.equal(Model.exitNodesAfterRun(fixture("exit-nodes-routing.txt"), 0).activeName, "Ghana")
+})

@@ -4,8 +4,9 @@ import Quickshell.Io
 import qs.Commons
 import "Model.js" as Model
 
-// Polls `twingate status`, `twingate resources`, and `twingate account list`,
-// and drives connection, login, and logout via the `twingate` CLI.
+// Polls `twingate status`, `twingate resources`, `twingate account list`, and
+// `twingate exit-node list`, and drives connection, login, logout, and exit
+// network routing via the `twingate` CLI.
 Item {
   id: root
 
@@ -46,6 +47,17 @@ Item {
   property var resources: []
   property int hiddenResourceCount: 0
   property var accounts: []
+  // Exit networks offered by the network, each { name, timeLeft, active }.
+  // exitRouting is true while all traffic goes through one of them, and
+  // activeExitNode names it ("" if the CLI did not say which).
+  property var exitNodes: []
+  property bool exitRouting: false
+  property string activeExitNode: ""
+  // The network last selected here, so the panel still knows which one is in
+  // use if the CLI only says that routing is on.
+  property string _lastExitNode: ""
+  // The network a start/switch is heading to, or "" while stopping.
+  property string exitTarget: ""
   // actionStatus is progress ("Connecting…") or a short note that clears
   // itself. lastError stays until the next action starts, so a failure is
   // still there when the panel is opened after a right-click toggle.
@@ -57,7 +69,8 @@ Item {
   // True while a command the user started is running. Background polls are
   // left out: they run every few seconds, and counting them made the switch
   // spinner flicker and dropped clicks on the other controls.
-  readonly property bool busy: actionProcess.running || logoutProcess.running
+  readonly property bool busy: actionProcess.running || logoutProcess.running || exitProcess.running
+  readonly property bool exitChanging: exitProcess.running
   // Kept out of busy: a login waits on the browser for minutes, and the other
   // controls stay usable meanwhile. The panel offers to cancel it instead.
   readonly property bool loggingIn: loginProcess.running
@@ -70,6 +83,8 @@ Item {
   property bool _loginUrlOpened: false
   property bool _loginCancelled: false
   property string _logoutOutput: ""
+  property string _exitNodesOutput: ""
+  property string _exitOutput: ""
 
   // Hard ceiling on how much a single command may hand back.
   readonly property int _maxOutputBytes: 65536
@@ -95,6 +110,7 @@ Item {
   // passes that on.
   readonly property int _pollTimeoutSec: 10
   readonly property int _logoutTimeoutSec: 30
+  readonly property int _exitTimeoutSec: 30
   // `twingate account add` waits until the browser sign-in completes.
   readonly property int _loginTimeoutSec: 300
 
@@ -207,6 +223,18 @@ Item {
       accountsProcess.command = boundedQuiet(["twingate", "account", "list"], _pollTimeoutSec)
       accountsProcess.running = true
     }
+    if (!exitNodesProcess.running) {
+      _exitNodesOutput = ""
+      exitNodesProcess.command = boundedQuiet(["twingate", "exit-node", "list"], _pollTimeoutSec)
+      exitNodesProcess.running = true
+    }
+  }
+
+  function applyExitNodes(parsed) {
+    assignIfChanged("exitNodes", parsed.nodes)
+    exitRouting = parsed.routing
+    activeExitNode = parsed.activeName
+    if (parsed.activeName !== "") _lastExitNode = parsed.activeName
   }
 
   function parseStatus(raw, exitCode) {
@@ -222,6 +250,7 @@ Item {
     if (!running) {
       assignIfChanged("resources", [])
       hiddenResourceCount = 0
+      applyExitNodes({ routing: false, nodes: [], activeName: "" })
     }
     // Reality caught up to the pending toggle — stop overriding.
     if (_desired !== -1 && running === (_desired === 1)) {
@@ -299,6 +328,32 @@ Item {
     loggingOutEmail = id
     logoutProcess.command = boundedMerged(["twingate", "account", "logout", id], _logoutTimeoutSec)
     logoutProcess.running = true
+  }
+
+  // Route all traffic through an exit network: `start` when routing is off,
+  // `switch` when another network is in use. Runs as the user — the CLI talks
+  // to the daemon over its own socket, without root.
+  function selectExitNode(name) {
+    var node = String(name || "").trim()
+    if (!installed || !running || node === "" || exitProcess.running) return
+    if (exitRouting && node === activeExitNode) return
+    runExitCommand(["twingate", "exit-node", exitRouting ? "switch" : "start", node], node,
+      "Routing all traffic through " + node + "…")
+  }
+
+  function stopExitNode() {
+    if (!installed || !running || !exitRouting || exitProcess.running) return
+    runExitCommand(["twingate", "exit-node", "stop"], "", "Stopping exit network…")
+  }
+
+  function runExitCommand(argv, target, label) {
+    lastError = ""
+    actionStatus = label
+    actionStatusTimer.stop()
+    exitTarget = target
+    _exitOutput = ""
+    exitProcess.command = boundedMerged(argv, _exitTimeoutSec)
+    exitProcess.running = true
   }
 
   function openAuthUrlFrom(text) {
@@ -441,6 +496,52 @@ Item {
         if (root._desired !== -1) desiredTimeout.restart()
       }
       root._actionOutput = ""
+      delayedRefresh.restart()
+    }
+  }
+
+  Process {
+    id: exitNodesProcess
+    running: false
+    command: []
+    stdout: SplitParser {
+      onRead: function(line) {
+        root._exitNodesOutput = root.appendBounded(root._exitNodesOutput, line + "\n")
+        if (root._exitNodesOutput.length >= root._maxOutputBytes) exitNodesProcess.running = false
+      }
+    }
+    onExited: function(exitCode) {
+      var parsed = Model.exitNodesAfterRun(root._exitNodesOutput, exitCode, root._lastExitNode)
+      if (parsed !== null) root.applyExitNodes(parsed)
+    }
+  }
+
+  Process {
+    id: exitProcess
+    running: false
+    command: []
+    stdout: SplitParser {
+      onRead: function(line) {
+        root._exitOutput = root.appendBounded(root._exitOutput, line + "\n")
+        if (root._exitOutput.length >= root._maxOutputBytes) exitProcess.running = false
+      }
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root.showError(root.timedOut(exitCode) ? "Twingate exit network change timed out"
+          : root.elideStatus(root.lastLine(root._exitOutput) || "Twingate exit network change failed"))
+      } else {
+        root.lastError = ""
+        if (root.exitTarget !== "") {
+          root._lastExitNode = root.exitTarget
+          root.showNote("Routing all traffic through " + root.exitTarget)
+        } else {
+          root._lastExitNode = ""
+          root.showNote("Stopped routing all traffic")
+        }
+      }
+      root.exitTarget = ""
+      root._exitOutput = ""
       delayedRefresh.restart()
     }
   }
