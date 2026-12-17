@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/crbelaus/omarchy-twingate/compare/v3.1.1...v3.2.0) (2026-12-17)
+
+
+### Features
+
+* Route all traffic through exit nodes ([8fcc8c9](https://github.com/crbelaus/omarchy-twingate/commit/8fcc8c9b4ccbd26407b3fcd66fed0722af976f3f))
+
 ## [3.1.1](https://github.com/crbelaus/omarchy-twingate/compare/v3.1.0...v3.1.1) (2026-12-13)
 
 
